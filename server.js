@@ -4,7 +4,6 @@ import cors from "cors";
 import { v2 as cloudinary } from "cloudinary";
 
 import imageRoutes from "./routes/images.js";
-import galleryRoutes from "./routes/galleryAndImages.js";
 
 const app = express();
 
@@ -30,28 +29,21 @@ console.log("\n=================================");
 console.log("☁️ CLOUDINARY CONFIG");
 console.log("=================================");
 
-console.log(
-  "Cloud name:",
-  process.env.CLOUDINARY_CLOUD_NAME
-);
+console.log("Cloud name:", process.env.CLOUDINARY_CLOUD_NAME);
 
 console.log(
   "API key:",
-  process.env.CLOUDINARY_API_KEY
-    ? "Loaded ✅"
-    : "Missing ❌"
+  process.env.CLOUDINARY_API_KEY ? "Loaded ✅" : "Missing ❌"
 );
 
 console.log(
   "API secret:",
-  process.env.CLOUDINARY_API_SECRET
-    ? "Loaded ✅"
-    : "Missing ❌"
+  process.env.CLOUDINARY_API_SECRET ? "Loaded ✅" : "Missing ❌"
 );
 
 // ROUTES
 app.use("/api/images", imageRoutes);
-app.use("/api/gallery", galleryRoutes);
+app.use("/api/gallery", imageRoutes);
 
 // HOME
 app.get("/", (req, res) => {
