@@ -312,7 +312,7 @@ router.get("/", async (req, res) => {
 });
 
 // ======================================================
-// POST /upload
+// POST /upload (Admin Gallery upload - duplicate-safe upsert)
 // ======================================================
 router.post("/upload", upload.any(), async (req, res) => {
   const files = req.files || [];
@@ -377,11 +377,11 @@ router.post("/upload", upload.any(), async (req, res) => {
 
     const { data: dbData, error: dbError } = await supabase
       .from("gallery_images")
-      .insert(rowsToInsert)
+      .upsert(rowsToInsert, { onConflict: "cloudinary_public_id" })
       .select();
 
     if (dbError) {
-      console.error("❌ Supabase batch insert error during upload:", dbError);
+      console.error("❌ Supabase batch upsert error during upload:", dbError);
       return res.status(500).json({
         success: false,
         message: dbError.message,
@@ -416,7 +416,7 @@ router.post("/upload", upload.any(), async (req, res) => {
 });
 
 // ======================================================
-// POST /sync
+// POST /sync (Manual bulk sync if ever needed)
 // ======================================================
 router.post("/sync", async (req, res) => {
   try {
@@ -538,6 +538,70 @@ router.post("/sync", async (req, res) => {
       success: false,
       message: error.message,
     });
+  }
+});
+
+// ======================================================
+// POST /webhook (Auto-sync from Cloudinary Dashboard)
+// ======================================================
+router.post("/webhook", async (req, res) => {
+  try {
+    const event = req.body;
+    const type = event.notification_type;
+
+    if (type === "upload") {
+      const publicId = event.public_id;
+      const folder =
+        event.asset_folder ||
+        event.folder ||
+        publicId.split("/").slice(0, -1).join("/");
+
+      if (!folder || !folder.startsWith(ROOT_FOLDER)) {
+        return res.status(200).json({ ignored: true });
+      }
+
+      const meta = parseFolderMetadata(folder);
+
+      const { error } = await supabase.from("gallery_images").upsert(
+        {
+          folder,
+          category: meta.category,
+          year: meta.year,
+          event_name: meta.event_name,
+          event_date: meta.event_date,
+          cloudinary_public_id: publicId,
+          image_url: event.secure_url,
+          width: event.width,
+          height: event.height,
+        },
+        { onConflict: "cloudinary_public_id" }
+      );
+
+      if (error) throw error;
+      invalidateFolderCache();
+      console.log(`✅ Auto-synced upload: ${publicId}`);
+    }
+
+    if (type === "delete") {
+      const resources = event.resources || [];
+      const publicIds = resources.map((r) => r.public_id).filter(Boolean);
+
+      if (publicIds.length > 0) {
+        const { error } = await supabase
+          .from("gallery_images")
+          .delete()
+          .in("cloudinary_public_id", publicIds);
+
+        if (error) throw error;
+        invalidateFolderCache();
+        console.log(`🗑️ Auto-deleted from DB: ${publicIds.join(", ")}`);
+      }
+    }
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("❌ WEBHOOK ERROR:", error);
+    return res.status(500).json({ success: false, message: error.message });
   }
 });
 
