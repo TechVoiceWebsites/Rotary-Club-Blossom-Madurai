@@ -522,7 +522,7 @@ router.post("/sync", async (req, res) => {
 
     const { data: insertedData, error: insertError } = await supabase
       .from("gallery_images")
-      .insert(dbPayload)
+      .upsert(dbPayload, { onConflict: "cloudinary_public_id" })
       .select();
 
     if (insertError) throw insertError;
