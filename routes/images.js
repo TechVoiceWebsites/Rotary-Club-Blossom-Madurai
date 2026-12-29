@@ -1,13 +1,12 @@
 import express from "express";
-import fs from "fs/promises";
 import { v2 as cloudinary } from "cloudinary";
 import multer from "multer";
 import supabase from "../config/supabase.js";
 
 const router = express.Router();
 
-// Temporary storage for uploaded files (deleted after Cloudinary upload)
-const upload = multer({ dest: "uploads/" });
+// Use memory storage for Vercel serverless (no local uploads/ folder needed)
+const upload = multer({ storage: multer.memoryStorage() });
 
 // Root folder in Cloudinary that the admin can upload into
 const ROOT_FOLDER = "Rotary";
@@ -32,6 +31,20 @@ function formatEventDateString(rawDate) {
     day: "2-digit",
     month: "short",
     year: "numeric",
+  });
+}
+
+// Helper: Buffer-a direct-a Cloudinary-ku upload panna (Vercel safe)
+function uploadBufferToCloudinary(buffer, folder) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder, resource_type: "image" },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+    stream.end(buffer);
   });
 }
 
@@ -337,12 +350,7 @@ router.post("/upload", upload.any(), async (req, res) => {
     const meta = parseFolderMetadata(folder, req.body);
 
     const results = await Promise.allSettled(
-      files.map((file) =>
-        cloudinary.uploader.upload(file.path, {
-          folder,
-          resource_type: "image",
-        })
-      )
+      files.map((file) => uploadBufferToCloudinary(file.buffer, folder))
     );
 
     const rowsToInsert = [];
@@ -410,8 +418,6 @@ router.post("/upload", upload.any(), async (req, res) => {
       success: false,
       message: error.message,
     });
-  } finally {
-    await Promise.all(files.map((f) => fs.unlink(f.path).catch(() => {})));
   }
 });
 

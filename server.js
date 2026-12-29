@@ -10,8 +10,15 @@ const app = express();
 // MIDDLEWARE
 app.use(
   cors({
-    origin: true,
+    origin: [
+      "http://localhost:5173",
+      "http://localhost:5174",
+      "https://rcmblossom.com",
+      "https://www.rcmblossom.com",
+    ],
     credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
@@ -28,14 +35,11 @@ cloudinary.config({
 console.log("\n=================================");
 console.log("☁️ CLOUDINARY CONFIG");
 console.log("=================================");
-
 console.log("Cloud name:", process.env.CLOUDINARY_CLOUD_NAME);
-
 console.log(
   "API key:",
   process.env.CLOUDINARY_API_KEY ? "Loaded ✅" : "Missing ❌"
 );
-
 console.log(
   "API secret:",
   process.env.CLOUDINARY_API_SECRET ? "Loaded ✅" : "Missing ❌"
@@ -88,13 +92,18 @@ app.use((err, req, res, next) => {
   });
 });
 
-// SERVER
-const PORT = process.env.PORT || 5000;
+// SERVER (Run app.listen only in local development, not on Vercel)
+if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {
+  const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log("\n=================================");
-  console.log(`🚀 Server running: http://localhost:${PORT}`);
-  console.log(`📸 Image API: http://localhost:${PORT}/api/images`);
-  console.log(`🖼️ Gallery API: http://localhost:${PORT}/api/gallery`);
-  console.log("=================================\n");
-});
+  app.listen(PORT, () => {
+    console.log("\n=================================");
+    console.log(`🚀 Server running: http://localhost:${PORT}`);
+    console.log(`📸 Image API: http://localhost:${PORT}/api/images`);
+    console.log(`🖼️ Gallery API: http://localhost:${PORT}/api/gallery`);
+    console.log("=================================\n");
+  });
+}
+
+// Export Express app for Vercel Serverless
+export default app;
